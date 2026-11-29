@@ -37,8 +37,8 @@ def get_jwt(client_id: str, client_secret: str, scopes: list[str]) -> str:
 async def main():
 
     if jwt := get_jwt(CLIENT_ID, CLIENT_SECRET, SCOPES):
-        async with Client("http://localhost:8000/mcp", auth=jwt) as client:
-        #async with Client("https://huutoapp.mcp.anyman.homelab/mcp", auth=jwt) as client:
+        #async with Client("http://localhost:8000/mcp", auth=jwt) as client:
+        async with Client("https://huutoapp.mcp.anyman.homelab/mcp", auth=jwt) as client:
             tools = await client.list_tools()
             print(f"Tools: {[t.name for t in tools]}")
 
@@ -47,11 +47,11 @@ async def main():
                 print(t.name)
                 print(t.description)
 
-            result = await client.call_tool("relist_closed_item", {"item_database_id": 765, "add_keywords": False})
-            print(f"Tool publish_draft_item result: {result}")
+            # result = await client.call_tool("relist_closed_item", {"item_database_id": 765, "add_keywords": False})
+            # print(f"Tool publish_draft_item result: {result}")
 
-            #result = await client.call_tool("search_titles", {"search_criteria": "hud 4k"})
-            #print(f"Tool search_titles result: {result}")
+            result = await client.call_tool("search_titles", {"search_criteria": "charles bronson"})
+            print(f"Tool search_titles result: {result}")
 
             # result = await client.call_tool("admin_tool", {})
             # print(f"Tool admin_tool result: {result}")

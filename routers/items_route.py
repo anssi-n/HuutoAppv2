@@ -11,9 +11,10 @@ from sqlalchemy.orm import selectinload
 from pydantic import ValidationError
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from models import items_model, task_log_model
+from models import items_model
 from common import common_types
-from schemas import items_schema, huutoapp_queue_schema
+from common.queue_utils import create_queue_msg
+from schemas import items_schema
 from db import get_db
 from redis_queue import get_redis
 from PIL import UnidentifiedImageError
@@ -676,34 +677,3 @@ async def delete_item_image(item_id: int,
     await db.refresh(item, attribute_names=["images", "shipping", "country", "subtitle", "region", "condition", "packaging", "discount_info", "media_format", "genre"])
 
     return item
-
-
-async def create_queue_msg(id: int,
-                           task_type: common_types.TaskType,
-                           add_keywords: int,
-                           details: dict[str,Any],
-                           db: AsyncSession,
-                           redis: Redis) -> int:
-    # Create task log entry
-    task_log = task_log_model.TaskLog(
-        task = task_type,
-        status = common_types.TaskStatus.ongoing,
-        details = details)
-
-    db.add(task_log)
-    await db.commit()
-    await db.refresh(task_log)
-    
-    queue_msg = huutoapp_queue_schema.QueueMessage(
-        task = huutoapp_queue_schema.Task(
-            task = task_type,
-            log_id = task_log.id,
-            id = id, 
-            add_keywords = add_keywords
-        ),
-        created_at = datetime.now(UTC),
-        retries = 0
-
-    )
-    await redis.lpush(settings.redis_queue_name, queue_msg.model_dump_json()) # type: ignore 
-    return task_log.id
