@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Optional
 
-from fastmcp import FastMCP
+from fastmcp import FastMCP, Context
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from pydantic import Field
@@ -9,7 +9,9 @@ from redis.asyncio import Redis
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from logger import logger
 from common import common_types
+from image_utils import delete_image
 from common.queue_utils import create_queue_msg
 from db import get_fastmcp_db
 from models import items_model
@@ -160,3 +162,73 @@ async def republish_title(*,
     )
 
     return items_schema.PublishResponse(task_id=task_id, item_id=item.id, title=item.title)
+
+@titles.tool(auth=admin_tool_auth,
+             description=get_doc("delete_title"))
+@log_toolcall
+async def delete_title(*,
+                          title_id: Annotated[int,
+                                              Field(
+                                                  description=get_doc("delete_title", param="title_id")
+                                              )],
+                          close_huuto_only: Annotated[bool,
+                                                  Field(
+                                                      description=get_doc("delete_title", param="close_huuto_only"),
+                                                      default=False
+                                                  )],
+                          ctx: Context,
+                          redis: Redis = Depends(get_redis),  # type: ignore[assignment]
+                          db: AsyncSession = Depends(get_fastmcp_db)) -> items_schema.DeleteResponse | str:
+
+    result = await db.execute(select(items_model.HuutoItem).where(items_model.HuutoItem.id == title_id))
+    item = result.scalars().first()
+
+    if item is None:
+        raise ToolError(f"No title found with title id {title_id}.")
+
+    if close_huuto_only:
+        confirmation_message = f"Are you sure you want to remove listing of {item.title} from Huuto.net?"
+    else:
+        confirmation_message = f"Are you sure you want to permanently delete title {item.title}?"
+
+    try:
+        result = await ctx.elicit(
+            message=confirmation_message,
+            response_type=bool,
+        )
+    except Exception:
+        return "Confirmation required, but this client does not support interactive prompts."
+ 
+    if result.action != "accept" or not result.data:
+        logger.info(f"Deletion cancelled by user.")
+        return "Deletion cancelled by user."
+    logger.info(f"Deletion approved by user.")
+
+    if not close_huuto_only:
+        await db.delete(item)
+        await db.commit()
+
+        for image in item.images:
+            delete_image(image.filename)
+    else:
+        item.huuto_closing_time = datetime.now(HELSINKI).astimezone(UTC)
+        await db.commit()
+
+    if item.huuto_id:
+        task_id = await create_queue_msg(
+            item.huuto_id,
+            common_types.TaskType.CloseItem,
+            0,
+            {"huuto_id": item.huuto_id},
+            db,
+            redis
+        )
+    else:
+        task_id = None
+
+    return items_schema.DeleteResponse(
+        title = item.title,
+        item_id = item.id,
+        task_id = task_id,
+        huuto_only = close_huuto_only
+    )

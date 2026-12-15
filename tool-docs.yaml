@@ -77,3 +77,17 @@ tools:
       add_keywords: >
         When true, include the title's keywords in the republished listing on Huuto.net.
         When false, republish without adding keywords.
+
+  delete_title:
+    description: >
+      Delete a title from local database, close the title listing from Huuto.net or both.
+
+      If parameter close_huuto_only is true, title listing is closed from Huuto.net but remains in local database.
+      if parameter close_huuto_only is false, title listing is closed from Huuto.net and deleted from local database.
+    parameters:
+      title_id: >
+        Database ID of the title to be deleted.
+        Obtain this value from the list_titles tool (the 'id' field of a matching item).
+      close_huuto_only: >
+        When true, only Huuto.net listing is closed. Title still remains on local database.
+        When false, Huuto.net listing is cloased and title is delete from local database.
