@@ -27,9 +27,9 @@ spec:
     volumeMounts:
     - name: docker-config
       mountPath: /kaniko/.docker
-    - name: harbor-ca
-      mountPath: /kaniko/ssl/certs/additional-ca-cert-bundle.crt
-      subPath: additional-ca-cert-bundle.crt
+    - name: trust-bundle
+      mountPath: /etc/ssl/trust
+      readOnly: true
 
   - name: trivy
     image: aquasec/trivy:latest
@@ -39,9 +39,9 @@ spec:
     volumeMounts:
     - name: docker-config
       mountPath: /docker-config
-    - name: harbor-ca
-      mountPath: /etc/ssl/certs/additional-ca-cert-bundle.crt
-      subPath: additional-ca-cert-bundle.crt
+    - name: trust-bundle
+      mountPath: /etc/ssl/trust
+      readOnly: true
 
   - name: cosign
     #image: cgr.dev/chainguard/cosign:latest-dev
@@ -51,12 +51,22 @@ spec:
     tty: true
     securityContext:
       runAsUser: 0
+    env:
+    - name: SSL_CERT_FILE
+      value: /etc/ssl/trust/ca-certificates.crt
+    - name: VAULT_ADDR
+      value: https://vault.anyman.homelab:8200
+    - name: VAULT_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: vault-token-for-jenkins
+          key: token
     volumeMounts:
     - name: docker-config
       mountPath: /docker-config
-    - name: harbor-ca
-      mountPath: /etc/ssl/certs/additional-ca-cert-bundle.crt
-      subPath: additional-ca-cert-bundle.crt
+    - name: trust-bundle
+      mountPath: /etc/ssl/trust
+      readOnly: true
   volumes:
   - name: docker-config
     secret:      
@@ -64,12 +74,9 @@ spec:
       items:
       - key: .dockerconfigjson
         path: config.json
-  - name: harbor-ca
-    secret:
-      secretName: harbor-ca-cert   
-      items:
-      - key: ca.crt
-        path: additional-ca-cert-bundle.crt
+  - name: trust-bundle
+    configMap:
+      name: internal-ca-bundle
 '''
         }
     }
