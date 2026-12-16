@@ -167,18 +167,15 @@ async def republish_title(*,
              description=get_doc("delete_title"))
 @log_toolcall
 async def delete_title(*,
-                          title_id: Annotated[int,
+                        title_id: Annotated[int,
                                               Field(
                                                   description=get_doc("delete_title", param="title_id")
                                               )],
-                          close_huuto_only: Annotated[bool,
-                                                  Field(
-                                                      description=get_doc("delete_title", param="close_huuto_only"),
-                                                      default=False
-                                                  )],
-                          ctx: Context,
-                          redis: Redis = Depends(get_redis),  # type: ignore[assignment]
-                          db: AsyncSession = Depends(get_fastmcp_db)) -> items_schema.DeleteResponse | str:
+                        close_huuto_only: Annotated[bool, Field(description=get_doc("delete_title", param="close_huuto_only"))] = False,
+                        confirm: Annotated[bool, Field(description="Set true to confirm when interactive elicitation is unavailable")] = False,
+                        ctx: Context,
+                        redis: Redis = Depends(get_redis),  # type: ignore[assignment]
+                        db: AsyncSession = Depends(get_fastmcp_db)) -> items_schema.DeleteResponse | str:
 
     result = await db.execute(select(items_model.HuutoItem).where(items_model.HuutoItem.id == title_id))
     item = result.scalars().first()
@@ -186,22 +183,21 @@ async def delete_title(*,
     if item is None:
         raise ToolError(f"No title found with title id {title_id}.")
 
-    if close_huuto_only:
-        confirmation_message = f"Are you sure you want to remove listing of {item.title} from Huuto.net?"
-    else:
-        confirmation_message = f"Are you sure you want to permanently delete title {item.title}?"
-
-    try:
-        result = await ctx.elicit(
-            message=confirmation_message,
-            response_type=bool,
+    if not confirm:
+        confirmation_message = (
+            f"Are you sure you want to remove listing of {item.title} from Huuto.net?"
+            if close_huuto_only else
+            f"Are you sure you want to permanently delete title {item.title}?"
         )
-    except Exception:
-        return "Confirmation required, but this client does not support interactive prompts."
+        try:
+            elicited = await ctx.elicit(message=confirmation_message, response_type=bool)
+        except Exception as e:
+            logger.warning("delete_title elicitation failed (title_id=%s): %r", title_id, e)
+            return "Confirmation required. Interactive prompt unavailable; re-run with confirm=true."
+        if elicited.action != "accept" or not elicited.data:
+            logger.info(f"Deletion cancelled by user.")
+            return "Deletion cancelled by user."
  
-    if result.action != "accept" or not result.data:
-        logger.info(f"Deletion cancelled by user.")
-        return "Deletion cancelled by user."
     logger.info(f"Deletion approved by user.")
 
     if not close_huuto_only:
