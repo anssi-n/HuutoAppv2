@@ -20,6 +20,9 @@ spec:
     command: ["cat"]
     tty: true
     workingDir: /home/jenkins/agent
+    env:
+    - name: SSL_CERT_FILE
+      value: /etc/ssl/trust/ca-certificates.crt
     resources:
       requests:
         cpu: "500m"
@@ -36,6 +39,9 @@ spec:
     command: ["cat"]
     tty: true
     workingDir: /home/jenkins/agent
+    env:
+    - name: SSL_CERT_FILE
+      value: /etc/ssl/trust/ca-certificates.crt
     volumeMounts:
     - name: docker-config
       mountPath: /docker-config
